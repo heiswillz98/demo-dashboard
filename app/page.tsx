@@ -1,65 +1,142 @@
-import Image from "next/image";
+'use client';
+
+import { useState } from 'react';
+import DashboardLayout from '@/components/layout/DashboardLayout';
+import {
+  MetricCards,
+  GoalProgress,
+  DonationBreakdown,
+  TrendChart,
+} from '@/components/fundraising';
+import {
+  TextingMetrics,
+  CallingMetrics,
+  DigitalAdsMetrics,
+  SocialAdsMetrics,
+  ChannelROI,
+} from '@/components/outreach';
+import { DashboardFilters, DashboardHeader } from '@/components/dashboard';
+import { MetricCardSkeleton, ErrorState } from '@/components/ui';
+import { useRealTimeData } from '@/lib/hooks/useRealTimeData';
+import { getChannelROI } from '@/lib/data/mockOutreachData';
+
+type DateRange = '24h' | '7d' | '30d' | 'custom';
 
 export default function Home() {
+  const [dateRange, setDateRange] = useState<DateRange>('7d');
+  const [selectedCampaign, setSelectedCampaign] = useState<string | undefined>();
+  const [hasError, setHasError] = useState(false);
+
+  const {
+    fundraisingMetrics,
+    outreachMetrics,
+    lastUpdated,
+    isLoading,
+    refresh,
+  } = useRealTimeData({ interval: 10000, enabled: true });
+
+  const channelROI = getChannelROI();
+
+  const handleRetry = () => {
+    setHasError(false);
+    refresh();
+  };
+
+  // Get trend data based on selected date range
+  const getTrendData = () => {
+    switch (dateRange) {
+      case '24h':
+        return fundraisingMetrics.trends.daily.slice(-24);
+      case '7d':
+        return fundraisingMetrics.trends.daily.slice(-7);
+      case '30d':
+        return fundraisingMetrics.trends.daily;
+      default:
+        return fundraisingMetrics.trends.weekly;
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <DashboardLayout
+      headerTitle="Blueroots Dashboard"
+      headerSubtitle="Unified fundraising and outreach analytics"
+    >
+      <div className="space-y-6">
+        {/* Dashboard Filters */}
+        <DashboardFilters
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          selectedCampaign={selectedCampaign}
+          onCampaignChange={setSelectedCampaign}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+
+        {/* Fundraising Section */}
+        <div>
+          <DashboardHeader
+            title="Fundraising Overview"
+            subtitle="Track your campaign performance and fundraising progress"
+            lastUpdated={lastUpdated}
+            onRefresh={refresh}
+            isLoading={isLoading}
+            showExport={true}
+          />
+
+          {/* Metric Cards */}
+          {isLoading && !fundraisingMetrics ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {[...Array(4)].map((_, i) => (
+                <MetricCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : hasError ? (
+            <ErrorState
+              title="Failed to load fundraising data"
+              message="Unable to fetch fundraising metrics. Please check your connection and try again."
+              onRetry={handleRetry}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          ) : (
+            <MetricCards metrics={fundraisingMetrics} />
+          )}
+
+          {/* Goal Progress */}
+          <GoalProgress metrics={fundraisingMetrics} />
+
+          {/* Charts and Breakdown */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+            <TrendChart
+              data={getTrendData()}
+              title="Donation Trends"
+              period={dateRange === '24h' ? 'daily' : dateRange === '7d' ? 'daily' : 'weekly'}
+            />
+            <DonationBreakdown metrics={fundraisingMetrics} />
+          </div>
         </div>
-      </main>
-    </div>
+
+        {/* Outreach Analytics Section */}
+        <div className="pt-8 border-t border-gray-200">
+          <DashboardHeader
+            title="Outreach Analytics"
+            subtitle="See which outreach efforts are driving donations"
+            lastUpdated={lastUpdated}
+            onRefresh={refresh}
+            isLoading={isLoading}
+            showExport={true}
+          />
+
+          {/* Outreach Metrics Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mt-6">
+            <TextingMetrics metrics={outreachMetrics.texting} />
+            <CallingMetrics metrics={outreachMetrics.calling} />
+            <DigitalAdsMetrics metrics={outreachMetrics.digitalAds} />
+            <SocialAdsMetrics metrics={outreachMetrics.socialAds} />
+          </div>
+
+          {/* Channel ROI Comparison */}
+          <div className="mt-6">
+            <ChannelROI data={channelROI} />
+          </div>
+        </div>
+      </div>
+    </DashboardLayout>
   );
 }
